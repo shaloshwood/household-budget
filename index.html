@@ -242,8 +242,11 @@ input:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
   background: var(--surface-2); color: var(--ink-soft); font-weight: 700; font-size: 13px; cursor: pointer;
 }
 .person-btn.selected { color: #FBF9EE; }
-#btnPersonC.selected { background: var(--person-c); border-color: var(--person-c); }
-#btnPersonT.selected { background: var(--person-t); border-color: var(--person-t); }
+#btnPersonC.selected, #editBtnPersonC.selected { background: var(--person-c); border-color: var(--person-c); }
+#btnPersonT.selected, #editBtnPersonT.selected { background: var(--person-t); border-color: var(--person-t); }
+.semi-entry-edit .person-btn.selected { background: var(--ink-soft); border-color: var(--ink-soft); color: #FBF9EE; }
+.semi-entry-edit .person-btn[data-field-person="C"].selected { background: var(--person-c); border-color: var(--person-c); }
+.semi-entry-edit .person-btn[data-field-person="T"].selected { background: var(--person-t); border-color: var(--person-t); }
 .btn-primary {
   width: 100%; padding: 10px 0; border-radius: 14px; border: none;
   background: var(--primary); color: #FBF9EE; font-weight: 800; font-size: 14px; cursor: pointer;
@@ -358,6 +361,18 @@ input.semi-amount-input::-webkit-inner-spin-button { -webkit-appearance: none; m
 .semi-detail-box { max-width: 340px; }
 .semi-detail-box .entry-list { margin-bottom: 14px; max-height: 260px; overflow-y: auto; }
 .semi-detail-empty { font-size: 12.5px; color: var(--ink-soft); font-style: italic; padding: 8px 0; list-style: none; }
+.semi-row.editing-row .edit-name-input { flex: 1; }
+.semi-entry-edit { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; width: 100%; padding: 4px 0; }
+.semi-entry-edit input[type="date"] { flex: 1 1 108px; min-width: 0; padding: 6px 7px; font-size: 12px; }
+.semi-entry-edit input[type="number"] { flex: 0 1 62px; min-width: 0; padding: 6px 7px; font-size: 12px; }
+.semi-entry-edit .mini-toggle { display: flex; gap: 4px; flex-shrink: 0; }
+.semi-entry-edit .person-btn { padding: 5px 7px; font-size: 11px; border-radius: 8px; }
+.semi-entry-edit .icon-btn { flex-shrink: 0; }
+.entry-name.clickable, ul.semi-list .entry-name { cursor: pointer; }
+li[data-purchase-id] { cursor: pointer; }
+li[data-purchase-id] .del-btn { cursor: pointer; }
+.confirm-box input[type="text"], .confirm-box input[type="number"], .confirm-box input[type="date"] { margin-bottom: 10px; }
+.purchase-edit-box .person-toggle { margin-bottom: 4px; }
 
 /* Recurring list (full width) */
 ul.entry-list.wide { border-top: 1px solid var(--line); margin-top: 14px; }
@@ -447,7 +462,7 @@ footer.status { text-align: center; font-size: 11px; color: var(--ink-soft); mar
 <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M5 2L10 7L5 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
 </button>
 </div>
-<div class="past-flag" id="pastFlag" style="display:none;">viewing a closed month · read only</div>
+<div class="past-flag" id="pastFlag" style="display:none;">viewing a past month — still editable</div>
 <div class="amount" id="budgetNumber">₪0</div>
 <div class="baseline-note" id="baselineNote">Set a carry-over below to begin.</div>
 </section>
@@ -495,10 +510,6 @@ footer.status { text-align: center; font-size: 11px; color: var(--ink-soft); mar
 <ul class="entry-list wide purchase-list" id="purchasesListAll" style="display:none;"></ul>
 
 <div class="semi-section-label">Semi-recurring expenses</div>
-<div class="closed-month-note" id="semiClosedNote" style="display:none;">
-<span id="semiClosedText">This month is closed.</span>
-<button id="semiUnlockBtn">Edit anyway</button>
-</div>
 <ul class="semi-list" id="semiList"></ul>
 <div class="semi-total-line">Semi-recurring total: <strong id="semiGrandTotal">₪0</strong></div>
 <div class="semi-add-row">
@@ -608,6 +619,23 @@ Move to October
 </div>
 </div>
 
+<div class="confirm-overlay" id="purchaseEditOverlay">
+<div class="confirm-box purchase-edit-box">
+<p>Edit purchase</p>
+<input type="text" id="editPurchaseItem" placeholder="Item">
+<input type="number" id="editPurchasePrice" inputmode="decimal" placeholder="Price" min="0">
+<div class="person-toggle">
+<button class="person-btn" id="editBtnPersonC" data-person="C">C</button>
+<button class="person-btn" id="editBtnPersonT" data-person="T">T</button>
+</div>
+<input type="date" id="editPurchaseDate">
+<div class="confirm-actions">
+<button class="confirm-cancel" id="purchaseEditCancelBtn">Cancel</button>
+<button class="confirm-ok" id="purchaseEditSaveBtn">Save</button>
+</div>
+</div>
+</div>
+
 <div class="confirm-overlay" id="nameOverlay">
 <div class="confirm-box">
 <p id="nameOverlayText" style="word-break: break-word;"></p>
@@ -713,10 +741,6 @@ async function handleManualGoogleReturn() {
   const X_SVG = '<svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2.3 2.3L10.7 10.7M10.7 2.3L2.3 10.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
   const COLUMNS_SVG = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="1" width="5" height="12" rx="1.5" stroke="currentColor" stroke-width="1.3"/><rect x="8" y="1" width="5" height="12" rx="1.5" stroke="currentColor" stroke-width="1.3"/></svg>';
   const LIST_SVG = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="2" width="12" height="2.2" rx="1.1" fill="currentColor"/><rect x="1" y="5.9" width="12" height="2.2" rx="1.1" fill="currentColor"/><rect x="1" y="9.8" width="12" height="2.2" rx="1.1" fill="currentColor"/></svg>';
-  // Purchases and semi-recurring dates only started being recorded from this month
-  // onward — months before it keep their original look (no dates, no cap, draggable).
-  const DATE_FEATURE_START = '2026-11';
-  function monthHasDates(mo) { return mo.key >= DATE_FEATURE_START; }
   function todayISO() {
     const d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -757,9 +781,8 @@ async function handleManualGoogleReturn() {
   let viewingIndex = 0;
   let wasAtLatest = true;
   let editingRecurringId = null;
-  // Month keys the user has explicitly confirmed they want to edit even though the
-  // month is closed. Session-only — not persisted, and only applies to semi-recurring entries.
-  let unlockedMonths = new Set();
+  let editingSemiTypeId = null;
+  let editingSemiEntryId = null;
   // Which capped purchase lists (by key: 'col-C' / 'col-T' / 'all') are currently expanded past 12.
   let expandedPurchaseLists = new Set();
   const PURCHASES_VIEW_KEY = 'household-budget-purchases-view';
@@ -922,12 +945,6 @@ async function handleManualGoogleReturn() {
       '</li>';
   }
 
-  function updateCurrentMonth(patch) {
-    const months = state.months.slice();
-    const idx = months.length - 1;
-    months[idx] = Object.assign({}, months[idx], patch);
-    saveState(Object.assign({}, state, { months: months }));
-  }
   function updateMonthAt(idx, patch) {
     const months = state.months.slice();
     months[idx] = Object.assign({}, months[idx], patch);
@@ -940,7 +957,6 @@ async function handleManualGoogleReturn() {
     viewingIndex = Math.max(0, Math.min(viewingIndex, lastIdx));
     const m = months[viewingIndex];
     const isCurrent = viewingIndex === lastIdx;
-    const semiUnlocked = isCurrent || unlockedMonths.has(m.key);
 
     const label = MONTHS[m.monthIndex] + ' ' + m.year;
     document.getElementById('monthSub').textContent = label + (isCurrent ? '' : ' (viewing)');
@@ -953,9 +969,8 @@ async function handleManualGoogleReturn() {
     const budgetEl = document.getElementById('budgetNumber');
     budgetEl.textContent = fmt(budget);
     budgetEl.classList.toggle('negative', budget < 0);
-    document.getElementById('baselineNote').textContent = isCurrent
-      ? (m.carryOver ? 'Carry-over included: ' + fmt(m.carryOver) : 'Set a carry-over below to begin.')
-      : 'This month is closed.';
+    document.getElementById('baselineNote').textContent =
+      m.carryOver ? 'Carry-over included: ' + fmt(m.carryOver) : 'Set a carry-over below to begin.';
 
     // carry hint: show previous month's ending balance, only on current month, only if a previous month exists
     const hintEl = document.getElementById('carryHint');
@@ -971,87 +986,52 @@ async function handleManualGoogleReturn() {
     if (document.activeElement !== carryEl) carryEl.value = m.carryOver || '';
     if (document.activeElement !== incC) incC.value = m.incomeC || '';
     if (document.activeElement !== incT) incT.value = m.incomeT || '';
-    [carryEl, incC, incT].forEach(function (el) { el.disabled = !isCurrent; });
     document.getElementById('incomeSum').textContent = fmt((m.incomeC || 0) + (m.incomeT || 0));
 
-    // purchases — months from November 2026 on get the new dated/capped/sorted design;
-    // earlier months keep their original look exactly (two-column, draggable, no cap).
-    const newPurchasesDesign = monthHasDates(m);
+    // purchases — every month gets the same dated/capped/sorted design and is fully editable,
+    // whether it's the current month or an earlier one.
     const columnsWrap = document.getElementById('purchaseColumnsWrap');
     const totalsRow = document.getElementById('purchaseTotalsRow');
     const listAll = document.getElementById('purchasesListAll');
     const viewToggle = document.getElementById('purchasesViewToggle');
 
-    if (!newPurchasesDesign) {
-      // Original behavior, unchanged.
-      viewToggle.style.display = 'none';
-      columnsWrap.style.display = 'grid';
-      totalsRow.style.display = 'none';
-      listAll.style.display = 'none';
-      function renderColOld(person, elId) {
-        const list = (m.purchases || []).filter(function (p) { return p.person === person; });
-        const el = document.getElementById(elId);
-        if (list.length === 0) { el.innerHTML = '<li class="empty-note">No purchases.</li>'; return; }
-        el.innerHTML = list.map(function (p) {
-          return '<li data-purchase-id="' + p.id + '">' +
-            (isCurrent ? '<span class="drag-handle" title="Drag to reorder">' + GRIP_SVG + '</span>' : '') +
-            '<span class="entry-name">' + escapeHtml(p.item) + '</span>' +
-            '<span class="entry-price">' + fmt(p.price) + '</span>' +
-            (isCurrent ? '<button class="del-btn" data-del-purchase="' + p.id + '">✕</button>' : '') + '</li>';
-        }).join('');
-      }
-      renderColOld('C', 'purchasesListC');
-      renderColOld('T', 'purchasesListT');
-    } else {
-      viewToggle.style.display = 'inline-flex';
-      const showColumns = purchasesViewMode === 'columns';
-      viewToggle.innerHTML = showColumns ? LIST_SVG : COLUMNS_SVG;
-      viewToggle.title = showColumns ? 'Switch to single list view' : 'Switch to two-column view';
-      columnsWrap.style.display = showColumns ? 'grid' : 'none';
-      totalsRow.style.display = showColumns ? 'none' : 'flex';
-      listAll.style.display = showColumns ? 'none' : 'block';
+    viewToggle.style.display = 'inline-flex';
+    const showColumns = purchasesViewMode === 'columns';
+    viewToggle.innerHTML = showColumns ? LIST_SVG : COLUMNS_SVG;
+    viewToggle.title = showColumns ? 'Switch to single list view' : 'Switch to two-column view';
+    columnsWrap.style.display = showColumns ? 'grid' : 'none';
+    totalsRow.style.display = showColumns ? 'none' : 'flex';
+    listAll.style.display = showColumns ? 'none' : 'block';
 
-      const listC = sortByDateDesc((m.purchases || []).filter(function (p) { return p.person === 'C'; }));
-      const listT = sortByDateDesc((m.purchases || []).filter(function (p) { return p.person === 'T'; }));
-      renderCappedList('purchasesListC', listC, 'col-C', function (p) { return purchaseRowHtml(p, false, isCurrent); });
-      renderCappedList('purchasesListT', listT, 'col-T', function (p) { return purchaseRowHtml(p, false, isCurrent); });
-      const listAllSorted = sortByDateDesc(m.purchases || []);
-      renderCappedList('purchasesListAll', listAllSorted, 'all', function (p) { return purchaseRowHtml(p, true, isCurrent); });
-    }
+    const listC = sortByDateDesc((m.purchases || []).filter(function (p) { return p.person === 'C'; }));
+    const listT = sortByDateDesc((m.purchases || []).filter(function (p) { return p.person === 'T'; }));
+    renderCappedList('purchasesListC', listC, 'col-C', function (p) { return purchaseRowHtml(p, false, true); });
+    renderCappedList('purchasesListT', listT, 'col-T', function (p) { return purchaseRowHtml(p, false, true); });
+    const listAllSorted = sortByDateDesc(m.purchases || []);
+    renderCappedList('purchasesListAll', listAllSorted, 'all', function (p) { return purchaseRowHtml(p, true, true); });
     document.querySelectorAll('.purchase-total-c').forEach(function (el) { el.textContent = fmt(purchasesTotal(m, 'C')); });
     document.querySelectorAll('.purchase-total-t').forEach(function (el) { el.textContent = fmt(purchasesTotal(m, 'T')); });
 
-    // semi-recurring: closed-month note
-    const closedNote = document.getElementById('semiClosedNote');
-    const closedText = document.getElementById('semiClosedText');
-    const unlockBtn = document.getElementById('semiUnlockBtn');
-    if (!isCurrent) {
-      closedNote.style.display = 'flex';
-      if (semiUnlocked) {
-        closedText.textContent = 'Editing a closed month.';
-        unlockBtn.style.display = 'none';
-      } else {
-        closedText.textContent = 'This month is closed.';
-        unlockBtn.style.display = 'inline-block';
-      }
-    } else {
-      closedNote.style.display = 'none';
-    }
-
-    // semi-recurring list
+    // semi-recurring list — every month is always editable; the eye icon shows who logged each entry.
     const semiListEl = document.getElementById('semiList');
     const types = state.semiRecurring || [];
     if (types.length === 0) {
       semiListEl.innerHTML = '<li class="empty-note" style="border:none;">No semi-recurring expenses added.</li>';
     } else {
-      const disabledAttr = semiUnlocked ? '' : 'disabled';
       semiListEl.innerHTML = types.map(function (s) {
+        if (s.id === editingSemiTypeId) {
+          return '<li class="semi-row editing-row" data-semi-id="' + s.id + '">' +
+            '<input type="text" class="edit-name-input" data-edit-semi-name value="' + escapeHtml(s.name) + '">' +
+            '<button class="icon-btn" data-save-semi-type="' + s.id + '" title="Save">' + CHECK_SVG + '</button>' +
+            '<button class="icon-btn" data-cancel-semi-type title="Cancel">' + X_SVG + '</button>' +
+          '</li>';
+        }
         const total = semiTypeTotal(m, s.id);
         return '<li class="semi-row" data-semi-id="' + s.id + '">' +
           '<span class="drag-handle" title="Drag to reorder">' + GRIP_SVG + '</span>' +
-          '<span class="entry-name">' + escapeHtml(s.name) + '</span>' +
-          '<input type="number" class="semi-amount-input" inputmode="decimal" placeholder="0" min="0" data-semi-input="' + s.id + '" ' + disabledAttr + '>' +
-          '<button class="semi-add-btn" data-semi-add="' + s.id + '" ' + disabledAttr + '>+</button>' +
+          '<span class="entry-name" data-edit-semi-type="' + s.id + '">' + escapeHtml(s.name) + '</span>' +
+          '<input type="number" class="semi-amount-input" inputmode="decimal" placeholder="0" min="0" data-semi-input="' + s.id + '">' +
+          '<button class="semi-add-btn" data-semi-add="' + s.id + '">+</button>' +
           '<button class="icon-btn" data-view-semi="' + s.id + '" title="View purchases">' + EYE_SVG + '</button>' +
           '<strong>' + fmt(total) + '</strong>' +
           '<button class="del-btn" data-del-semi="' + s.id + '" title="Remove expense type">✕</button>' +
@@ -1084,11 +1064,6 @@ async function handleManualGoogleReturn() {
     }
     document.getElementById('recurringTotal').textContent = fmt(recurringTotal());
 
-    // disable add/reset controls that only make sense on the current month
-    ['purchaseItem','purchasePrice','btnPersonC','btnPersonT','addPurchaseBtn','resetPurchases','resetIncome'].forEach(function (id) {
-      document.getElementById(id).disabled = !isCurrent;
-    });
-
     const nextIdx = (m.monthIndex + 1) % 12;
     document.querySelector('#nextMonthBtn').lastChild.textContent = ' Move to ' + MONTHS[nextIdx];
     document.getElementById('nextMonthBtn').style.display = isCurrent ? 'flex' : 'none';
@@ -1103,17 +1078,17 @@ async function handleManualGoogleReturn() {
   });
 
   document.getElementById('carryOver').addEventListener('change', function (e) {
-    updateCurrentMonth({ carryOver: Number(e.target.value) || 0 });
+    updateMonthAt(viewingIndex, { carryOver: Number(e.target.value) || 0 });
   });
   document.getElementById('incomeC').addEventListener('change', function (e) {
-    updateCurrentMonth({ incomeC: Number(e.target.value) || 0 });
+    updateMonthAt(viewingIndex, { incomeC: Number(e.target.value) || 0 });
   });
   document.getElementById('incomeT').addEventListener('change', function (e) {
-    updateCurrentMonth({ incomeT: Number(e.target.value) || 0 });
+    updateMonthAt(viewingIndex, { incomeT: Number(e.target.value) || 0 });
   });
   document.getElementById('resetIncome').addEventListener('click', function () {
-    askConfirm('Reset carry-over and both income fields to 0 for this month?', function () {
-      updateCurrentMonth({ carryOver: 0, incomeC: 0, incomeT: 0 });
+    askConfirm('Reset carry-over and both income fields to 0 for the viewed month?', function () {
+      updateMonthAt(viewingIndex, { carryOver: 0, incomeC: 0, incomeT: 0 });
     });
   });
 
@@ -1133,20 +1108,67 @@ async function handleManualGoogleReturn() {
     const item = itemEl.value.trim();
     const price = parseValidAmount(priceEl.value);
     if (!item || price === null) return;
-    const entry = { id: genId(), item: item, price: price, person: selectedPerson };
+    const entry = { id: genId(), item: item, price: price, person: selectedPerson, date: todayISO() };
+    const idx = viewingIndex;
     const months = state.months.slice();
-    const idx = months.length - 1;
-    if (monthHasDates(months[idx])) entry.date = todayISO();
     months[idx] = Object.assign({}, months[idx], { purchases: (months[idx].purchases || []).concat([entry]) });
     saveState(Object.assign({}, state, { months: months }));
     itemEl.value = ''; priceEl.value = ''; itemEl.focus();
   });
   function delPurchase(id) {
+    const idx = viewingIndex;
     const months = state.months.slice();
-    const idx = months.length - 1;
     months[idx] = Object.assign({}, months[idx], { purchases: (months[idx].purchases || []).filter(function (p) { return p.id !== id; }) });
     saveState(Object.assign({}, state, { months: months }));
   }
+  // ---- purchase edit modal (click a purchase row to edit its name/price/person/date) ----
+  function openPurchaseEdit(id) {
+    const mo = state.months[viewingIndex];
+    const p = (mo.purchases || []).find(function (x) { return x.id === id; });
+    if (!p) return;
+    const overlay = document.getElementById('purchaseEditOverlay');
+    overlay.dataset.editId = id;
+    document.getElementById('editPurchaseItem').value = p.item;
+    document.getElementById('editPurchasePrice').value = p.price;
+    document.getElementById('editPurchaseDate').value = p.date || todayISO();
+    document.getElementById('editBtnPersonC').classList.toggle('selected', p.person === 'C');
+    document.getElementById('editBtnPersonT').classList.toggle('selected', p.person !== 'C');
+    overlay.classList.add('open');
+  }
+  document.getElementById('editBtnPersonC').addEventListener('click', function () {
+    this.classList.add('selected');
+    document.getElementById('editBtnPersonT').classList.remove('selected');
+  });
+  document.getElementById('editBtnPersonT').addEventListener('click', function () {
+    this.classList.add('selected');
+    document.getElementById('editBtnPersonC').classList.remove('selected');
+  });
+  document.getElementById('purchaseEditCancelBtn').addEventListener('click', function () {
+    document.getElementById('purchaseEditOverlay').classList.remove('open');
+  });
+  document.getElementById('purchaseEditSaveBtn').addEventListener('click', function () {
+    const overlay = document.getElementById('purchaseEditOverlay');
+    const id = overlay.dataset.editId;
+    const item = document.getElementById('editPurchaseItem').value.trim();
+    const price = parseValidAmount(document.getElementById('editPurchasePrice').value);
+    if (!item || price === null) return;
+    const person = document.getElementById('editBtnPersonC').classList.contains('selected') ? 'C' : 'T';
+    const date = document.getElementById('editPurchaseDate').value || todayISO();
+    const idx = viewingIndex;
+    const months = state.months.slice();
+    const mo = months[idx];
+    months[idx] = Object.assign({}, mo, {
+      purchases: (mo.purchases || []).map(function (p) {
+        return p.id === id ? Object.assign({}, p, { item: item, price: price, person: person, date: date }) : p;
+      })
+    });
+    saveState(Object.assign({}, state, { months: months }));
+    overlay.classList.remove('open');
+  });
+  document.getElementById('purchaseEditOverlay').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('purchaseEditSaveBtn').click(); }
+    else if (e.key === 'Escape') { document.getElementById('purchaseEditOverlay').classList.remove('open'); }
+  });
   function wirePurchaseListEvents(elId) {
     const el = document.getElementById(elId);
     el.addEventListener('click', function (e) {
@@ -1157,9 +1179,11 @@ async function handleManualGoogleReturn() {
         const key = expandBtn.getAttribute('data-expand-key');
         if (expandedPurchaseLists.has(key)) expandedPurchaseLists.delete(key); else expandedPurchaseLists.add(key);
         render();
+        return;
       }
+      const row = e.target.closest('li[data-purchase-id]');
+      if (row) openPurchaseEdit(row.getAttribute('data-purchase-id'));
     });
-    attachNamePopup(elId);
   }
   wirePurchaseListEvents('purchasesListC');
   wirePurchaseListEvents('purchasesListT');
@@ -1170,7 +1194,7 @@ async function handleManualGoogleReturn() {
     render();
   });
   document.getElementById('resetPurchases').addEventListener('click', function () {
-    askConfirm('Clear all purchases this month?', function () { updateCurrentMonth({ purchases: [] }); });
+    askConfirm('Clear all purchases for the viewed month?', function () { updateMonthAt(viewingIndex, { purchases: [] }); });
   });
   ['purchaseItem', 'purchasePrice'].forEach(function (id) {
     document.getElementById(id).addEventListener('keydown', function (e) {
@@ -1195,24 +1219,28 @@ async function handleManualGoogleReturn() {
     document.getElementById('addSemiBtn').click();
   });
 
-  document.getElementById('semiUnlockBtn').addEventListener('click', function () {
-    const mo = state.months[viewingIndex];
-    askConfirm('This month is closed. Are you sure you want to edit its semi-recurring purchases?', function () {
-      unlockedMonths.add(mo.key);
-      render();
-    });
-  });
-
   function addSemiEntry(semiId, amount) {
     const idx = viewingIndex;
     const mo = state.months[idx];
-    const entry = { id: genId(), semiId: semiId, amount: amount };
-    if (monthHasDates(mo)) entry.date = todayISO();
+    const entry = { id: genId(), semiId: semiId, amount: amount, person: selectedPerson, date: todayISO() };
     updateMonthAt(idx, { semiEntries: (mo.semiEntries || []).concat([entry]) });
   }
   function delSemiEntry(monthIdx, entryId) {
     const mo = state.months[monthIdx];
     updateMonthAt(monthIdx, { semiEntries: (mo.semiEntries || []).filter(function (e) { return e.id !== entryId; }) });
+  }
+  function commitSemiTypeEdit(id) {
+    const li = document.querySelector('[data-semi-id="' + id + '"]');
+    editingSemiTypeId = null;
+    if (!li) { render(); return; }
+    const nameInput = li.querySelector('.edit-name-input');
+    const name = nameInput.value.trim();
+    if (!name) { render(); return; }
+    saveState(Object.assign({}, state, {
+      semiRecurring: (state.semiRecurring || []).map(function (s) {
+        return s.id === id ? Object.assign({}, s, { name: name }) : s;
+      })
+    }));
   }
 
   function openSemiDetail(semiId) {
@@ -1225,8 +1253,13 @@ async function handleManualGoogleReturn() {
     const overlay = document.getElementById('semiDetailOverlay');
     overlay.dataset.monthIdx = String(idx);
     overlay.dataset.semiId = semiId;
+    editingSemiEntryId = null;
     renderSemiDetailList();
     overlay.classList.add('open');
+  }
+  function personBadge(person) {
+    if (person !== 'C' && person !== 'T') return '';
+    return '<span class="init ' + (person === 'C' ? 'c' : 't') + '">' + person + '</span>';
   }
   function renderSemiDetailList() {
     const overlay = document.getElementById('semiDetailOverlay');
@@ -1234,30 +1267,70 @@ async function handleManualGoogleReturn() {
     const semiId = overlay.dataset.semiId;
     const mo = state.months[monthIdx];
     if (!mo) return;
-    const monthUnlocked = monthIdx === state.months.length - 1 || unlockedMonths.has(mo.key);
     const entries = (mo.semiEntries || []).filter(function (e) { return e.semiId === semiId; });
     const listEl = document.getElementById('semiDetailList');
     if (entries.length === 0) {
       listEl.innerHTML = '<li class="semi-detail-empty">No purchases recorded yet.</li>';
     } else {
       listEl.innerHTML = entries.map(function (e, i) {
-        return '<li><span class="tag">' + (i + 1) + '</span>' +
+        if (e.id === editingSemiEntryId) {
+          const pc = e.person === 'T' ? '' : ' selected';
+          const pt = e.person === 'T' ? ' selected' : '';
+          return '<li><div class="semi-entry-edit" data-edit-semi-entry="' + e.id + '">' +
+            '<input type="date" data-field="date" value="' + (e.date || todayISO()) + '">' +
+            '<input type="number" inputmode="decimal" min="0" data-field="amount" value="' + e.amount + '">' +
+            '<span class="mini-toggle"><button class="person-btn' + pc + '" data-field-person="C">C</button>' +
+            '<button class="person-btn' + pt + '" data-field-person="T">T</button></span>' +
+            '<button class="icon-btn" data-save-semi-entry="' + e.id + '" title="Save">' + CHECK_SVG + '</button>' +
+            '<button class="icon-btn" data-cancel-semi-entry title="Cancel">' + X_SVG + '</button>' +
+          '</div></li>';
+        }
+        return '<li data-semi-entry-id="' + e.id + '"><span class="tag">' + (i + 1) + '</span>' +
+          personBadge(e.person) +
           '<span class="entry-date">' + fmtDate(e.date) + '</span>' +
           '<span class="entry-name">' + fmt(e.amount) + '</span>' +
-          (monthUnlocked ? '<button class="del-btn" data-del-semi-entry="' + e.id + '">✕</button>' : '') + '</li>';
+          '<button class="del-btn" data-del-semi-entry="' + e.id + '">✕</button></li>';
       }).join('');
     }
   }
   document.getElementById('semiDetailCloseBtn').addEventListener('click', function () {
+    editingSemiEntryId = null;
     document.getElementById('semiDetailOverlay').classList.remove('open');
   });
   document.getElementById('semiDetailList').addEventListener('click', function (e) {
-    const b = e.target.closest('[data-del-semi-entry]');
-    if (!b) return;
     const overlay = document.getElementById('semiDetailOverlay');
     const monthIdx = Number(overlay.dataset.monthIdx);
-    delSemiEntry(monthIdx, b.getAttribute('data-del-semi-entry'));
-    renderSemiDetailList();
+    const delBtn = e.target.closest('[data-del-semi-entry]');
+    if (delBtn) { delSemiEntry(monthIdx, delBtn.getAttribute('data-del-semi-entry')); renderSemiDetailList(); return; }
+    const personBtn = e.target.closest('[data-field-person]');
+    if (personBtn) {
+      const group = personBtn.closest('.mini-toggle');
+      group.querySelectorAll('.person-btn').forEach(function (b) { b.classList.remove('selected'); });
+      personBtn.classList.add('selected');
+      return;
+    }
+    const saveBtn = e.target.closest('[data-save-semi-entry]');
+    if (saveBtn) {
+      const id = saveBtn.getAttribute('data-save-semi-entry');
+      const row = saveBtn.closest('[data-edit-semi-entry]');
+      const amount = parseValidAmount(row.querySelector('[data-field="amount"]').value);
+      const date = row.querySelector('[data-field="date"]').value || todayISO();
+      const person = row.querySelector('[data-field-person].selected').getAttribute('data-field-person');
+      if (amount === null) return;
+      const mo = state.months[monthIdx];
+      updateMonthAt(monthIdx, {
+        semiEntries: (mo.semiEntries || []).map(function (en) {
+          return en.id === id ? Object.assign({}, en, { amount: amount, date: date, person: person }) : en;
+        })
+      });
+      editingSemiEntryId = null;
+      renderSemiDetailList();
+      return;
+    }
+    const cancelBtn = e.target.closest('[data-cancel-semi-entry]');
+    if (cancelBtn) { editingSemiEntryId = null; renderSemiDetailList(); return; }
+    const row = e.target.closest('li[data-semi-entry-id]');
+    if (row) { editingSemiEntryId = row.getAttribute('data-semi-entry-id'); renderSemiDetailList(); }
   });
 
   document.getElementById('semiList').addEventListener('click', function (e) {
@@ -1277,7 +1350,6 @@ async function handleManualGoogleReturn() {
     }
     const addBtn = e.target.closest('[data-semi-add]');
     if (addBtn) {
-      if (addBtn.disabled) return;
       const id = addBtn.getAttribute('data-semi-add');
       const input = document.querySelector('[data-semi-input="' + id + '"]');
       const amount = parseValidAmount(input.value);
@@ -1288,13 +1360,23 @@ async function handleManualGoogleReturn() {
     }
     const viewBtn = e.target.closest('[data-view-semi]');
     if (viewBtn) { openSemiDetail(viewBtn.getAttribute('data-view-semi')); return; }
+    const saveTypeBtn = e.target.closest('[data-save-semi-type]');
+    if (saveTypeBtn) { commitSemiTypeEdit(saveTypeBtn.getAttribute('data-save-semi-type')); return; }
+    const cancelTypeBtn = e.target.closest('[data-cancel-semi-type]');
+    if (cancelTypeBtn) { editingSemiTypeId = null; render(); return; }
+    const nameSpan = e.target.closest('[data-edit-semi-type]');
+    if (nameSpan) { editingSemiTypeId = nameSpan.getAttribute('data-edit-semi-type'); render(); return; }
   });
-  attachNamePopup('semiList');
-  // Enter key in a semi amount input also logs the entry.
+  // Enter key in a semi amount input also logs the entry; Enter/Escape in the rename field save/cancel.
   document.getElementById('semiList').addEventListener('keydown', function (e) {
+    if (e.target.classList && e.target.classList.contains('edit-name-input')) {
+      if (e.key === 'Enter') { e.preventDefault(); commitSemiTypeEdit(editingSemiTypeId); }
+      else if (e.key === 'Escape') { editingSemiTypeId = null; render(); }
+      return;
+    }
     if (e.key !== 'Enter') return;
     const input = e.target.closest('[data-semi-input]');
-    if (!input || input.disabled) return;
+    if (!input) return;
     e.preventDefault();
     const id = input.getAttribute('data-semi-input');
     const amount = parseValidAmount(input.value);
